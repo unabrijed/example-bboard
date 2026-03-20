@@ -1,5 +1,5 @@
 {
-  "include": ["src/**/*.ts"],
+  "include": ["src/**/*.ts", "src/managed/**/*.d.ts"],
   "compilerOptions": {
     "rootDir": "src",
     "outDir": "dist",

@@ -15,9 +15,9 @@
 
 import {
   type CircuitContext,
-  QueryContext,
   sampleContractAddress,
   convertFieldToBytes,
+  createCircuitContext,
   createConstructorContext,
   CostModel,
 } from "@midnight-ntwrk/compact-runtime";
@@ -44,14 +44,27 @@ export class BBoardSimulator {
     } = this.contract.initialState(
       createConstructorContext({ secretKey }, "0".repeat(64)),
     );
-    this.circuitContext = {
-      currentPrivateState,
+    // Use block time 60s in the past so expiration = now + 10000 passes the contract check
+    // (blockTime < expiration - 10000), while expiration-in-past tests still fail correctly.
+    this.circuitContext = createCircuitContext(
+      sampleContractAddress(),
       currentZswapLocalState,
-      costModel: CostModel.initialCostModel(),
-      currentQueryContext: new QueryContext(
-        currentContractState.data,
-        sampleContractAddress(),
-      ),
+      currentContractState,
+      currentPrivateState,
+      undefined,
+      CostModel.initialCostModel(),
+      Math.floor(Date.now() / 1_000) - 60,
+    );
+  }
+
+  /**
+   * Set the block time for subsequent circuit calls. Use to simulate time
+   * advancing (e.g. for testing expirePost when a post has expired).
+   */
+  public setBlockTime(secondsSinceEpoch: bigint): void {
+    this.circuitContext.currentQueryContext.block = {
+      ...this.circuitContext.currentQueryContext.block,
+      secondsSinceEpoch,
     };
   }
 
@@ -74,17 +87,25 @@ export class BBoardSimulator {
     return this.circuitContext.currentPrivateState;
   }
 
-  public post(message: string): Ledger {
+  public post(message: string, expiration: bigint): Ledger {
     // Update the current context to be the result of executing the circuit.
     this.circuitContext = this.contract.impureCircuits.post(
       this.circuitContext,
       message,
+      expiration,
     ).context;
     return ledger(this.circuitContext.currentQueryContext.state);
   }
 
   public takeDown(): Ledger {
     this.circuitContext = this.contract.impureCircuits.takeDown(
+      this.circuitContext,
+    ).context;
+    return ledger(this.circuitContext.currentQueryContext.state);
+  }
+
+  public expirePost(): Ledger {
+    this.circuitContext = this.contract.impureCircuits.expirePost(
       this.circuitContext,
     ).context;
     return ledger(this.circuitContext.currentQueryContext.state);

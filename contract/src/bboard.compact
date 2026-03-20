@@ -30,6 +30,8 @@ export ledger sequence: Counter;
 
 export ledger owner: Bytes<32>;
 
+export ledger expiration: Uint<64>;
+
 constructor() {
   state = State.VACANT;
   message = none<Opaque<"string">>();
@@ -38,20 +40,32 @@ constructor() {
 
 witness localSecretKey(): Bytes<32>;
 
-export circuit post(newMessage: Opaque<"string">): [] {
+export circuit post(newMessage: Opaque<"string">, newExpiration: Uint<64>): [] {
   assert(state == State.VACANT, "Attempted to post to an occupied board");
   owner = disclose(publicKey(localSecretKey(), sequence as Field as Bytes<32>));
   message = disclose(some<Opaque<"string">>(newMessage));
   state = State.OCCUPIED;
+  assert(blockTimeLt(disclose(newExpiration)-10000), "Attempted to set expiration in the past");
+  expiration = disclose(newExpiration);
 }
 
 export circuit takeDown(): Opaque<"string"> {
   assert(state == State.OCCUPIED, "Attempted to take down post from an empty board");
-  assert(owner == publicKey(localSecretKey(), sequence as Field as Bytes<32>), "Attempted to take down post, but not the current owner");
+  assert(owner == disclose(publicKey(localSecretKey(), sequence as Field as Bytes<32>)), "Attempted to take down post, but not the current owner");
   const formerMsg = message.value;
   state = State.VACANT;
   sequence.increment(1);
   message = none<Opaque<"string">>();
+  return formerMsg;
+}
+
+export circuit expirePost(): Opaque<"string"> {
+  assert(state == State.OCCUPIED, "Attempted to expire post from an empty board");
+  assert(blockTimeGte(expiration), "Post has not yet expired");
+  const formerMsg = message.value;
+  state = State.VACANT;
+  message = none<Opaque<"string">>();
+  sequence.increment(1);
   return formerMsg;
 }
 

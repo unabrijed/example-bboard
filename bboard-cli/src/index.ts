@@ -131,6 +131,7 @@ const displayLedgerState = async (
     logger.info(`Current message is: '${latestMessage}'`);
     logger.info(`Current sequence is: ${ledgerState.sequence}`);
     logger.info(`Current owner is: '${toHex(ledgerState.owner)}'`);
+    logger.info(`Current expiration is: ${ledgerState.expiration}`);
   }
 };
 
